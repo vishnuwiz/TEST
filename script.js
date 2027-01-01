@@ -1,383 +1,139 @@
-const preload = () => {
+const NAME = 'Scuttumaniiii 🎀';
+const LOVE = 'I love You ❤';
 
-  let manager = new THREE.LoadingManager();
-  manager.onLoad = function() { 
-    const environment = new Environment( typo, particle );
-  }
+const canvas = document.getElementById('magic');
+const ctx = canvas.getContext('2d');
+const portrait = document.getElementById('portrait');
+const hint = document.getElementById('hint');
+const mute = document.getElementById('mute');
 
-  var typo = null;
-  const loader = new THREE.FontLoader( manager );
-  const font = loader.load('https://res.cloudinary.com/dydre7amr/raw/upload/v1612950355/font_zsd4dr.json', function ( font ) { typo = font; });
-  const particle = new THREE.TextureLoader( manager ).load( 'https://res.cloudinary.com/dfvtkoboz/image/upload/v1605013866/particle_a64uzf.png');
+let w, h, particles = [], hearts = [], text = NAME, stage = 0, timer;
+const pointer = { x: -999, y: -999, down: false };
 
+// Draw the text off screen, sized to the window, and return the points it covers.
+function textPoints(message) {
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const o = off.getContext('2d', { willReadFrequently: true });
+  o.font = 'bold 100px system-ui, sans-serif';
+  const size = Math.min(100 * w * 0.9 / o.measureText(message).width, h * 0.25);
+  o.font = `bold ${size}px system-ui, sans-serif`;
+  o.textAlign = 'center';
+  o.textBaseline = 'middle';
+  o.fillStyle = '#fff';
+  o.fillText(message, w / 2, h / 2);
+  const data = o.getImageData(0, 0, w, h).data;
+  const gap = Math.max(3, Math.round(size / 22));
+  const points = [];
+  for (let y = 0; y < h; y += gap)
+    for (let x = 0; x < w; x += gap)
+      if (data[(y * w + x) * 4 + 3] > 128) points.push({ x, y, r: gap * 0.4 });
+  return points;
 }
 
-if ( document.readyState === "complete" || (document.readyState !== "loading" && !document.documentElement.doScroll))
-  preload ();
-else
-  document.addEventListener("DOMContentLoaded", preload ); 
-
-class Environment {
-
-  constructor( font, particle ){ 
-
-    this.font = font;
-    this.particle = particle;
-    this.container = document.querySelector( '#magic' );
-    this.scene = new THREE.Scene();
-    this.createCamera();
-    this.createRenderer();
-    this.setup()
-    this.bindEvents();
-  }
-
-  bindEvents(){
-
-    window.addEventListener( 'resize', this.onWindowResize.bind( this ));
-    
-  }
-
-  setup(){ 
-
-    this.createParticles = new CreateParticles( this.scene, this.font,             this.particle, this.camera, this.renderer );
-  }
-
-  render() {
-    
-     this.createParticles.render()
-     this.renderer.render( this.scene, this.camera )
-  }
-
-  createCamera() {
-
-    this.camera = new THREE.PerspectiveCamera( 65, this.container.clientWidth /  this.container.clientHeight, 1, 10000 );
-    this.camera.position.set( 0,0, 100 );
-
-  }
-
-  createRenderer() {
-
-    this.renderer = new THREE.WebGLRenderer();
-    this.renderer.setSize( this.container.clientWidth, this.container.clientHeight );
-
-    this.renderer.setPixelRatio( Math.min( window.devicePixelRatio, 2));
-
-    this.renderer.outputEncoding = THREE.sRGBEncoding;
-    this.container.appendChild( this.renderer.domElement );
-
-    this.renderer.setAnimationLoop(() => { this.render() })
-
-  }
-
-  onWindowResize(){
-
-    this.camera.aspect = this.container.clientWidth / this.container.clientHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize( this.container.clientWidth, this.container.clientHeight );
-
-  }
+function setText(message) {
+  text = message;
+  particles = textPoints(message).map((p, i) => ({
+    x: particles[i] ? particles[i].x : Math.random() * w,
+    y: particles[i] ? particles[i].y : Math.random() * h,
+    tx: p.x, ty: p.y, r: p.r
+  }));
 }
 
-class CreateParticles {
-	
-	constructor( scene, font, particleImg, camera, renderer ) {
-    
-		this.scene = scene;
-		this.font = font;
-		this.particleImg = particleImg;
-		this.camera = camera;
-		this.renderer = renderer;
-		
-		this.raycaster = new THREE.Raycaster();
-		this.mouse = new THREE.Vector2(-200, 200);
-		
-		this.colorChange = new THREE.Color();
-
-		this.buttom = false;
-
-		this.data = {
-
-			text: 'Scuttumaniiii 🎀',
-			amount: 1500,
-			particleSize: 1,
-			particleColor: 0xffffff,
-			textSize: 16,
-			area: 250,
-			ease: .05,
-		}
-
-		this.setup();
-		this.bindEvents();
-
-	}
-
-
-	setup(){
-
-		const geometry = new THREE.PlaneGeometry( this.visibleWidthAtZDepth( 100, this.camera ), this.visibleHeightAtZDepth( 100, this.camera ));
-		const material = new THREE.MeshBasicMaterial( { color: 0x00ff00, transparent: true } );
-		this.planeArea = new THREE.Mesh( geometry, material );
-		this.planeArea.visible = false;
-		this.createText();
-
-	}
-
-	bindEvents() {
-
-		document.addEventListener( 'mousedown', this.onMouseDown.bind( this ));
-		document.addEventListener( 'mousemove', this.onMouseMove.bind( this ));
-		document.addEventListener( 'mouseup', this.onMouseUp.bind( this ));
-		
-	}
-
-	onMouseDown(){
-		
-		this.mouse.x = ( event.clientX / window.innerWidth ) * 2 - 1;
-		this.mouse.y = - ( event.clientY / window.innerHeight ) * 2 + 1;
-
-		const vector = new THREE.Vector3( this.mouse.x, this.mouse.y, 0.5);
-		vector.unproject( this.camera );
-		const dir = vector.sub( this.camera.position ).normalize();
-		const distance = - this.camera.position.z / dir.z;
-		this.currenPosition = this.camera.position.clone().add( dir.multiplyScalar( distance ) );
-		
-		const pos = this.particles.geometry.attributes.position;
-		this.buttom = true;
-		this.data.ease = .01;
-		
-	}
-
-	onMouseUp(){
-
-		this.buttom = false;
-		this.data.ease = .05;
-	}
-
-	onMouseMove( ) { 
-
-	    this.mouse.x = ( event.clientX / window.innerWidth ) * 2 - 1;
-	    this.mouse.y = - ( event.clientY / window.innerHeight ) * 2 + 1;
-
-	}
-
-	render( level ){ 
-
-		const time = ((.001 * performance.now())%12)/12;
-		const zigzagTime = (1 + (Math.sin( time * 2 * Math.PI )))/6;
-
-		this.raycaster.setFromCamera( this.mouse, this.camera );
-
-		const intersects = this.raycaster.intersectObject( this.planeArea );
-
-		if ( intersects.length > 0 ) {
-
-			const pos = this.particles.geometry.attributes.position;
-			const copy = this.geometryCopy.attributes.position;
-			const coulors = this.particles.geometry.attributes.customColor;
-			const size = this.particles.geometry.attributes.size;
-
-		    const mx = intersects[ 0 ].point.x;
-		    const my = intersects[ 0 ].point.y;
-		    const mz = intersects[ 0 ].point.z;
-
-		    for ( var i = 0, l = pos.count; i < l; i++) {
-
-		    	const initX = copy.getX(i);
-		    	const initY = copy.getY(i);
-		    	const initZ = copy.getZ(i);
-
-		    	let px = pos.getX(i);
-		    	let py = pos.getY(i);
-		    	let pz = pos.getZ(i);
-
-		    	this.colorChange.setHSL( .5, 1 , 1 )
-		    	coulors.setXYZ( i, this.colorChange.r, this.colorChange.g, this.colorChange.b )
-		    	coulors.needsUpdate = true;
-
-		    	size.array[ i ]  = this.data.particleSize;
-		    	size.needsUpdate = true;
-
-		    	let dx = mx - px;
-		    	let dy = my - py;
-		    	const dz = mz - pz;
-
-		    	const mouseDistance = this.distance( mx, my, px, py )
-		    	let d = ( dx = mx - px ) * dx + ( dy = my - py ) * dy;
-		    	const f = - this.data.area/d;
-
-		    	if( this.buttom ){ 
-
-		    		const t = Math.atan2( dy, dx );
-		    		px -= f * Math.cos( t );
-		    		py -= f * Math.sin( t );
-
-		    		this.colorChange.setHSL( .5 + zigzagTime, 1.0 , .5 )
-		    		coulors.setXYZ( i, this.colorChange.r, this.colorChange.g, this.colorChange.b )
-		    		coulors.needsUpdate = true;
-
-		    		if ((px > (initX + 70)) || ( px < (initX - 70)) || (py > (initY + 70) || ( py < (initY - 70)))){
-
-		    			this.colorChange.setHSL( .15, 1.0 , .5 )
-		    			coulors.setXYZ( i, this.colorChange.r, this.colorChange.g, this.colorChange.b )
-		    			coulors.needsUpdate = true;
-
-		    		}
-
-		    	}else{
-		    	
-			    	if( mouseDistance < this.data.area ){
-
-			    		if(i%5==0){
-
-			    			const t = Math.atan2( dy, dx );
-			    			px -= .03 * Math.cos( t );
-			    			py -= .03 * Math.sin( t );
-
-			    			this.colorChange.setHSL( .15 , 1.0 , .5 )
-			    			coulors.setXYZ( i, this.colorChange.r, this.colorChange.g, this.colorChange.b )
-			    			coulors.needsUpdate = true;
-
-							size.array[ i ]  =  this.data.particleSize /1.2;
-							size.needsUpdate = true;
-
-			    		}else{
-
-					    	const t = Math.atan2( dy, dx );
-					    	px += f * Math.cos( t );
-					    	py += f * Math.sin( t );
-
-					    	pos.setXYZ( i, px, py, pz );
-					    	pos.needsUpdate = true;
-
-					    	size.array[ i ]  = this.data.particleSize * 1.3 ;
-					    	size.needsUpdate = true;
-				    	}
-
-			    		if ((px > (initX + 10)) || ( px < (initX - 10)) || (py > (initY + 10) || ( py < (initY - 10)))){
-
-			    			this.colorChange.setHSL( .15, 1.0 , .5 )
-			    			coulors.setXYZ( i, this.colorChange.r, this.colorChange.g, this.colorChange.b )
-			    			coulors.needsUpdate = true;
-
-			    			size.array[ i ]  = this.data.particleSize /1.8;
-			    			size.needsUpdate = true;
-
-			    		}
-			    	}
-
-		    	}
-
-		    	px += ( initX  - px ) * this.data.ease;
-		    	py += ( initY  - py ) * this.data.ease;
-		    	pz += ( initZ  - pz ) * this.data.ease;
-
-		    	pos.setXYZ( i, px, py, pz );
-		    	pos.needsUpdate = true;
-
-		    }
-		}
-	}
-
-	createText(){ 
-
-		let thePoints = [];
-
-		let shapes = this.font.generateShapes( this.data.text , this.data.textSize  );
-		let geometry = new THREE.ShapeGeometry( shapes );
-		geometry.computeBoundingBox();
-	
-		const xMid = - 0.5 * ( geometry.boundingBox.max.x - geometry.boundingBox.min.x );
-		const yMid =  (geometry.boundingBox.max.y - geometry.boundingBox.min.y)/2.85;
-
-		geometry.center();
-
-		let holeShapes = [];
-
-		for ( let q = 0; q < shapes.length; q ++ ) {
-
-			let shape = shapes[ q ];
-
-			if ( shape.holes && shape.holes.length > 0 ) {
-
-				for ( let  j = 0; j < shape.holes.length; j ++ ) {
-
-					let  hole = shape.holes[ j ];
-					holeShapes.push( hole );
-				}
-			}
-
-		}
-		shapes.push.apply( shapes, holeShapes );
-
-		let colors = [];
-		let sizes = [];
-					
-		for ( let  x = 0; x < shapes.length; x ++ ) {
-
-			let shape = shapes[ x ];
-
-			const amountPoints = ( shape.type == 'Path') ? this.data.amount/2 : this.data.amount;
-
-			let points = shape.getSpacedPoints( amountPoints ) ;
-
-			points.forEach( ( element, z ) => {
-						
-				const a = new THREE.Vector3( element.x, element.y, 0 );
-				thePoints.push( a );
-				colors.push( this.colorChange.r, this.colorChange.g, this.colorChange.b);
-				sizes.push( 1 )
-
-				});
-		}
-
-		let geoParticles = new THREE.BufferGeometry().setFromPoints( thePoints );
-		geoParticles.translate( xMid, yMid, 0 );
-				
-		geoParticles.setAttribute( 'customColor', new THREE.Float32BufferAttribute( colors, 3 ) );
-		geoParticles.setAttribute( 'size', new THREE.Float32BufferAttribute( sizes, 1) );
-
-		const material = new THREE.ShaderMaterial( {
-
-			uniforms: {
-				color: { value: new THREE.Color( 0xffffff ) },
-				pointTexture: { value: this.particleImg }
-			},
-			vertexShader: document.getElementById( 'vertexshader' ).textContent,
-			fragmentShader: document.getElementById( 'fragmentshader' ).textContent,
-
-			blending: THREE.AdditiveBlending,
-			depthTest: false,
-			transparent: true,
-		} );
-
-		this.particles = new THREE.Points( geoParticles, material );
-		this.scene.add( this.particles );
-
-		this.geometryCopy = new THREE.BufferGeometry();
-		this.geometryCopy.copy( this.particles.geometry );
-		
-	}
-
-	visibleHeightAtZDepth ( depth, camera ) {
-
-	  const cameraOffset = camera.position.z;
-	  if ( depth < cameraOffset ) depth -= cameraOffset;
-	  else depth += cameraOffset;
-
-	  const vFOV = camera.fov * Math.PI / 180; 
-
-	  return 2 * Math.tan( vFOV / 2 ) * Math.abs( depth );
-	}
-
-	visibleWidthAtZDepth( depth, camera ) {
-
-	  const height = this.visibleHeightAtZDepth( depth, camera );
-	  return height * camera.aspect;
-
-	}
-
-	distance (x1, y1, x2, y2){
-	   
-	    return Math.sqrt(Math.pow((x1 - x2), 2) + Math.pow((y1 - y2), 2));
-	}
+function resize() {
+  w = canvas.width = window.innerWidth;
+  h = canvas.height = window.innerHeight;
+  setText(text);
 }
+
+// 0: name, 1: I love You, 2: portrait. A tap moves on; it also moves on by itself.
+function go(next) {
+  clearTimeout(timer);
+  stage = next;
+  portrait.classList.toggle('show', stage === 2);
+  setText(stage === 0 ? NAME : LOVE);
+  hint.textContent = stage === 2 ? 'Tap to see it again' : 'Tap me';
+  if (stage === 0) timer = setTimeout(() => go(1), 8000);
+  if (stage === 1 && portrait.naturalWidth) timer = setTimeout(() => go(2), 5000);
+}
+
+// A short original music-box loop, made in the browser so there is no audio file.
+let audio, music, step = 0;
+const notes = [523, 659, 784, 988, 880, 784, 659, 0, 587, 698, 880, 1047, 988, 880, 784, 0];
+function playNote() {
+  const f = notes[step++ % notes.length];
+  if (!f) return;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = f;
+  gain.gain.setValueAtTime(0.08, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 1.2);
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + 1.2);
+}
+function setMusic(on) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  audio = audio || new AudioCtx();
+  audio.resume();
+  clearInterval(music);
+  music = on ? setInterval(playNote, 380) : null;
+  mute.hidden = false;
+  mute.textContent = on ? 'Music off' : 'Music on';
+}
+mute.addEventListener('click', () => setMusic(!music));
+
+// Pointer events cover both mouse and finger.
+let start;
+function move(e) { pointer.x = e.clientX; pointer.y = e.clientY; }
+canvas.addEventListener('pointerdown', e => { move(e); pointer.down = true; start = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointermove', move);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('pointerleave', release);
+canvas.addEventListener('pointerup', e => {
+  if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 12) {
+    if (!audio) setMusic(true);
+    go(portrait.naturalWidth ? (stage + 1) % 3 : (stage + 1) % 2);
+  }
+  release();
+});
+function release() { pointer.down = false; pointer.x = pointer.y = -999; start = null; }
+
+function drawHeart(x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.3);
+  ctx.bezierCurveTo(x - s, y - s * 0.5, x - s * 0.4, y - s, x, y - s * 0.4);
+  ctx.bezierCurveTo(x + s * 0.4, y - s, x + s, y - s * 0.5, x, y + s * 0.3);
+  ctx.fill();
+}
+
+function frame() {
+  ctx.clearRect(0, 0, w, h);
+
+  if (hearts.length < 25 && Math.random() < 0.06)
+    hearts.push({ x: Math.random() * w, y: h + 20, s: 6 + Math.random() * 12, v: 0.4 + Math.random() });
+  ctx.fillStyle = 'rgba(255, 90, 140, .35)';
+  hearts = hearts.filter(q => q.y > -20);
+  for (const q of hearts) { q.y -= q.v; drawHeart(q.x, q.y, q.s); }
+
+  const reach = pointer.down ? 130 : 70;
+  ctx.fillStyle = '#ff9dbd';
+  ctx.beginPath();
+  for (const p of particles) {
+    const dx = p.x - pointer.x, dy = p.y - pointer.y, d = Math.hypot(dx, dy) || 1;
+    if (d < reach) { const push = (reach - d) / reach * 12; p.x += dx / d * push; p.y += dy / d * push; }
+    p.x += (p.tx - p.x) * 0.06;
+    p.y += (p.ty - p.y) * 0.06;
+    ctx.moveTo(p.x + p.r, p.y);
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  requestAnimationFrame(frame);
+}
+
+// A tap on the portrait goes to the canvas underneath, because the image ignores pointers.
+window.addEventListener('resize', resize);
+resize();
+go(0);
+frame();
