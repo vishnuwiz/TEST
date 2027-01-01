@@ -41,16 +41,62 @@ function setText(message) {
 }
 
 function resize() {
-  w = canvas.width = window.innerWidth;
-  h = canvas.height = window.innerHeight;
+  w = window.innerWidth;
+  h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2); // sharp on laptop and phone screens
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   setText(text);
+  setTiles();
+}
+
+// The portrait is cut into small tiles so it can break apart under the cursor or finger.
+let tiles = [], box, fade = 0;
+function setTiles() {
+  tiles = [];
+  if (!portrait.naturalWidth) return;
+  const iw = portrait.naturalWidth, ih = portrait.naturalHeight;
+  const k = Math.min(w / iw, h / ih);
+  box = { x: (w - iw * k) / 2, y: (h - ih * k) / 2, w: iw * k, h: ih * k };
+  const cols = 70, rows = Math.round(cols * ih / iw);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const tx = box.x + c * box.w / cols, ty = box.y + r * box.h / rows;
+      tiles.push({ sx: c * iw / cols, sy: r * ih / rows, sw: iw / cols, sh: ih / rows,
+                   x: tx, y: ty, tx, ty, w: box.w / cols, h: box.h / rows });
+    }
+}
+portrait.addEventListener('load', setTiles);
+
+// Push a piece away from the pointer, then let it drift home.
+function drift(p, cx, cy, reach) {
+  const dx = p.x + cx - pointer.x, dy = p.y + cy - pointer.y, d = Math.hypot(dx, dy) || 1;
+  if (d < reach) { const push = (reach - d) / reach * 12; p.x += dx / d * push; p.y += dy / d * push; }
+  p.x += (p.tx - p.x) * 0.06;
+  p.y += (p.ty - p.y) * 0.06;
+}
+
+function drawPortrait() {
+  fade = Math.min(1, fade + 0.008);
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  let moved = false;
+  for (const t of tiles) {
+    drift(t, t.w / 2, t.h / 2, pointer.down ? 130 : 80);
+    if (Math.abs(t.x - t.tx) + Math.abs(t.y - t.ty) > 0.3) moved = true;
+  }
+  if (moved) for (const t of tiles) ctx.drawImage(portrait, t.sx, t.sy, t.sw, t.sh, t.x, t.y, t.w + 0.5, t.h + 0.5);
+  else ctx.drawImage(portrait, box.x, box.y, box.w, box.h); // at rest: one clean image, no seams
+  ctx.globalAlpha = 1;
 }
 
 // 0: name, 1: I love You, 2: portrait. A tap moves on; it also moves on by itself.
 function go(next) {
   clearTimeout(timer);
   stage = next;
-  portrait.classList.toggle('show', stage === 2);
+  fade = 0;
   setText(stage === 0 ? NAME : LOVE);
   hint.textContent = stage === 2 ? 'Tap to see it again' : 'Tap me';
   if (stage === 0) timer = setTimeout(() => go(1), 8000);
@@ -109,6 +155,9 @@ function drawHeart(x, y, s) {
 }
 
 function frame() {
+  requestAnimationFrame(frame);
+  // While the portrait fades in, the last text frame stays underneath it.
+  if (stage === 2 && tiles.length) return drawPortrait();
   ctx.clearRect(0, 0, w, h);
 
   if (hearts.length < 25 && Math.random() < 0.06)
@@ -121,18 +170,13 @@ function frame() {
   ctx.fillStyle = '#ff9dbd';
   ctx.beginPath();
   for (const p of particles) {
-    const dx = p.x - pointer.x, dy = p.y - pointer.y, d = Math.hypot(dx, dy) || 1;
-    if (d < reach) { const push = (reach - d) / reach * 12; p.x += dx / d * push; p.y += dy / d * push; }
-    p.x += (p.tx - p.x) * 0.06;
-    p.y += (p.ty - p.y) * 0.06;
+    drift(p, 0, 0, reach);
     ctx.moveTo(p.x + p.r, p.y);
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
   }
   ctx.fill();
-  requestAnimationFrame(frame);
 }
 
-// A tap on the portrait goes to the canvas underneath, because the image ignores pointers.
 window.addEventListener('resize', resize);
 resize();
 go(0);
