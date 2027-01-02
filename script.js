@@ -1,5 +1,7 @@
 const NAME = 'Scuttumaniiii 🎀';
-const LOVE = 'I love You ❤';
+const LOVE = 'I love You ❤️';
+const FONT = 'Georgia, "Times New Roman", serif';
+const INK = '#f1ece4';
 
 const canvas = document.getElementById('magic');
 const ctx = canvas.getContext('2d');
@@ -15,19 +17,22 @@ function textPoints(message) {
   const off = document.createElement('canvas');
   off.width = w; off.height = h;
   const o = off.getContext('2d', { willReadFrequently: true });
-  o.font = 'bold 100px system-ui, sans-serif';
+  o.font = `100px ${FONT}`;
   const size = Math.min(100 * w * 0.9 / o.measureText(message).width, h * 0.25);
-  o.font = `bold ${size}px system-ui, sans-serif`;
+  o.font = `${size}px ${FONT}`;
   o.textAlign = 'center';
   o.textBaseline = 'middle';
-  o.fillStyle = '#fff';
+  o.fillStyle = INK;
   o.fillText(message, w / 2, h / 2);
   const data = o.getImageData(0, 0, w, h).data;
   const gap = Math.max(3, Math.round(size / 22));
   const points = [];
   for (let y = 0; y < h; y += gap)
     for (let x = 0; x < w; x += gap)
-      if (data[(y * w + x) * 4 + 3] > 128) points.push({ x, y, r: gap * 0.4 });
+    {
+      const i = (y * w + x) * 4;
+      if (data[i + 3] > 128) points.push({ x, y, r: gap * 0.45, c: `rgb(${data[i] & 240},${data[i + 1] & 240},${data[i + 2] & 240})` });
+    }
   return points;
 }
 
@@ -36,7 +41,7 @@ function setText(message) {
   particles = textPoints(message).map((p, i) => ({
     x: particles[i] ? particles[i].x : Math.random() * w,
     y: particles[i] ? particles[i].y : Math.random() * h,
-    tx: p.x, ty: p.y, r: p.r
+    tx: p.x, ty: p.y, r: p.r, c: p.c
   }));
 }
 
@@ -80,7 +85,7 @@ function drift(p, cx, cy, reach) {
 function drawPortrait() {
   fade = Math.min(1, fade + 0.008);
   ctx.globalAlpha = fade;
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = '#0e0d0c';
   ctx.fillRect(0, 0, w, h);
   let moved = false;
   for (const t of tiles) {
@@ -162,19 +167,18 @@ function frame() {
 
   if (hearts.length < 25 && Math.random() < 0.06)
     hearts.push({ x: Math.random() * w, y: h + 20, s: 6 + Math.random() * 12, v: 0.4 + Math.random() });
-  ctx.fillStyle = 'rgba(255, 90, 140, .35)';
+  ctx.fillStyle = 'rgba(176, 40, 52, .55)';
   hearts = hearts.filter(q => q.y > -20);
   for (const q of hearts) { q.y -= q.v; drawHeart(q.x, q.y, q.s); }
 
   const reach = pointer.down ? 130 : 70;
-  ctx.fillStyle = '#ff9dbd';
-  ctx.beginPath();
   for (const p of particles) {
     drift(p, 0, 0, reach);
-    ctx.moveTo(p.x + p.r, p.y);
+    ctx.fillStyle = p.c;
+    ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.fill();
 }
 
 window.addEventListener('resize', resize);
