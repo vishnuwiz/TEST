@@ -57,13 +57,23 @@ function resize() {
 }
 
 // The portrait is cut into small tiles so it can break apart under the cursor or finger.
-let tiles = [], box, fade = 0;
+let tiles = [], box, backdrop, fade = 0;
 function setTiles() {
   tiles = [];
   if (!portrait.naturalWidth) return;
   const iw = portrait.naturalWidth, ih = portrait.naturalHeight;
   const k = Math.min(w / iw, h / ih);
   box = { x: (w - iw * k) / 2, y: (h - ih * k) / 2, w: iw * k, h: ih * k };
+  // Faint "ILoveYou" fills the screen around the square portrait, at the portrait's letter size.
+  const cw = box.w / 170, cell = document.createElement('canvas');
+  cell.width = Math.round(cw * 8);
+  cell.height = Math.round(cw * 1.4);
+  const o = cell.getContext('2d');
+  o.font = `bold ${cw * 1.7}px monospace`;
+  o.textBaseline = 'middle';
+  o.fillStyle = 'rgba(241, 236, 228, .2)';
+  o.fillText('ILoveYou', 0, cell.height / 2, cell.width);
+  backdrop = ctx.createPattern(cell, 'repeat');
   const cols = 70, rows = Math.round(cols * ih / iw);
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++) {
@@ -86,6 +96,8 @@ function drawPortrait() {
   fade = Math.min(1, fade + 0.008);
   ctx.globalAlpha = fade;
   ctx.fillStyle = '#0e0d0c';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, w, h);
   let moved = false;
   for (const t of tiles) {
